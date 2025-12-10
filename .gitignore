@@ -29,3 +29,11 @@ uploads/
 # OS
 .DS_Store
 Thumbs.db
+
+# R/RStudio
+.Rhistory
+.RData
+.Rproj.user
+
+# UV lock files (optional - uncomment if you want to ignore)
+# uv.lock
