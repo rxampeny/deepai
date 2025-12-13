@@ -3,9 +3,31 @@ const API_URL = '/api';
 
 // Global state
 let currentSessionId = null;
+let currentTheme = 'dark';
 
 // DOM elements
-let chatMessages, chatInput, sendButton, totalCourses, courseTitles;
+let chatMessages, chatInput, sendButton, totalCourses, courseTitles, themeToggle;
+
+// Apply theme immediately to prevent FOUC (Flash of Unstyled Content)
+(function() {
+    try {
+        const savedTheme = localStorage.getItem('theme');
+        if (savedTheme) {
+            if (savedTheme === 'light') {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        } else {
+            // Check system preference
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (!prefersDark) {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
+        }
+    } catch (e) {
+        // localStorage might be blocked, continue with dark mode default
+        console.warn('Unable to access localStorage for theme preference:', e);
+    }
+})();
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -15,7 +37,9 @@ document.addEventListener('DOMContentLoaded', () => {
     sendButton = document.getElementById('sendButton');
     totalCourses = document.getElementById('totalCourses');
     courseTitles = document.getElementById('courseTitles');
-    
+    themeToggle = document.getElementById('themeToggle');
+
+    initializeTheme();
     setupEventListeners();
     createNewSession();
     loadCourseStats();
@@ -24,18 +48,35 @@ document.addEventListener('DOMContentLoaded', () => {
 // Event Listeners
 function setupEventListeners() {
     // Chat functionality
-    sendButton.addEventListener('click', sendMessage);
-    chatInput.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') sendMessage();
-    });
-    
-    
+    if (sendButton) {
+        sendButton.addEventListener('click', sendMessage);
+    }
+
+    if (chatInput) {
+        chatInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+    }
+
+    // Theme toggle
+    if (themeToggle) {
+        themeToggle.addEventListener('click', toggleTheme);
+        themeToggle.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleTheme();
+            }
+        });
+    }
+
     // Suggested questions
     document.querySelectorAll('.suggested-item').forEach(button => {
         button.addEventListener('click', (e) => {
             const question = e.target.getAttribute('data-question');
-            chatInput.value = question;
-            sendMessage();
+            if (chatInput) {
+                chatInput.value = question;
+                sendMessage();
+            }
         });
     });
 }
@@ -186,6 +227,72 @@ async function loadCourseStats() {
         }
         if (courseTitles) {
             courseTitles.innerHTML = '<span class="error">Failed to load courses</span>';
+        }
+    }
+}
+
+// Theme Management Functions
+function initializeTheme() {
+    try {
+        // Check localStorage for saved theme preference
+        const savedTheme = localStorage.getItem('theme');
+
+        if (savedTheme) {
+            currentTheme = savedTheme;
+        } else {
+            // Check system preference
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            currentTheme = prefersDark ? 'dark' : 'light';
+        }
+
+        applyTheme(currentTheme);
+
+        // Listen for system theme changes
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+            try {
+                const hasStoredPreference = localStorage.getItem('theme');
+                if (!hasStoredPreference) {
+                    currentTheme = e.matches ? 'dark' : 'light';
+                    applyTheme(currentTheme);
+                }
+            } catch (err) {
+                console.warn('Error accessing localStorage in theme change listener:', err);
+            }
+        });
+    } catch (error) {
+        console.warn('Error initializing theme:', error);
+        // Fallback to dark theme
+        currentTheme = 'dark';
+        applyTheme(currentTheme);
+    }
+}
+
+function toggleTheme() {
+    currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    applyTheme(currentTheme);
+
+    // Try to save preference, but don't break if localStorage is unavailable
+    try {
+        localStorage.setItem('theme', currentTheme);
+    } catch (error) {
+        console.warn('Unable to save theme preference to localStorage:', error);
+    }
+}
+
+function applyTheme(theme) {
+    const root = document.documentElement;
+
+    if (theme === 'light') {
+        root.setAttribute('data-theme', 'light');
+        if (themeToggle) {
+            themeToggle.setAttribute('aria-label', 'Switch to dark mode');
+            themeToggle.setAttribute('title', 'Switch to dark mode');
+        }
+    } else {
+        root.removeAttribute('data-theme');
+        if (themeToggle) {
+            themeToggle.setAttribute('aria-label', 'Switch to light mode');
+            themeToggle.setAttribute('title', 'Switch to light mode');
         }
     }
 }
