@@ -54,3 +54,34 @@ The application will be available at:
 - Web Interface: `http://localhost:8000`
 - API Documentation: `http://localhost:8000/docs`
 
+## Development
+
+### Code Quality Tools
+
+This project includes comprehensive code quality tools to maintain code consistency and catch potential issues.
+
+**Install development dependencies:**
+```bash
+uv sync --extra dev
+```
+
+**Quality check scripts:**
+```bash
+# Format code automatically (isort + black)
+./scripts/format.sh
+
+# Check code quality without modifying (isort + black + flake8)
+./scripts/lint.sh
+
+# Run all quality checks including type checking (isort + black + flake8 + mypy)
+./scripts/check.sh
+```
+
+The project uses:
+- **black** - Code formatter (88 char line length)
+- **isort** - Import organizer
+- **flake8** - Style checker and linter
+- **mypy** - Static type checker
+
+See `CLAUDE.md` for detailed configuration and usage information.
+
