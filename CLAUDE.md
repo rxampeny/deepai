@@ -41,6 +41,26 @@ curl -X POST http://localhost:8000/api/query \
   -d '{"query": "What is MCP?", "session_id": null}'
 ```
 
+### Testing
+```bash
+# Run all tests
+uv run pytest
+
+# Run with verbose output
+uv run pytest -v
+
+# Run only API tests
+uv run pytest -m api
+
+# Run specific test file
+uv run pytest backend/tests/test_api.py
+
+# Run with coverage (if pytest-cov installed)
+uv run pytest --cov=backend
+
+# See backend/tests/README.md for detailed testing documentation
+```
+
 ## Architecture Overview
 
 ### System Flow: Query Processing
@@ -231,6 +251,7 @@ Edit `CourseSearchTool._format_results()` in `search_tools.py` to change:
 - **Tool usage limit**: System prompt enforces max 1 search per query for efficiency
 - **No authentication**: This is a development/demo system without auth layers
 - **CORS enabled**: `allow_origins=["*"]` for development convenience
+- **Testing framework**: Comprehensive test suite in `backend/tests/` with 28+ API tests, fixtures, and mocks
 
 ## Prerequisites
 

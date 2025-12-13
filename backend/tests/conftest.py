@@ -1,11 +1,18 @@
 """
-Shared fixtures for RAG System tests
+Shared pytest fixtures and test configuration for the RAG system tests.
+
+This module provides reusable fixtures for:
+- Mocking components (VectorStore, AIGenerator, SessionManager, etc.)
+- Test data (courses, chunks, search results)
+- FastAPI test client
+- Anthropic API client mocks with various response patterns
 """
+
 import pytest
 import tempfile
 import shutil
 from pathlib import Path
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 from typing import List, Dict, Any
 import sys
 import os
@@ -16,7 +23,15 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 from config import Config
 from models import Course, Lesson, CourseChunk
 from vector_store import VectorStore, SearchResults
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from typing import Optional
 
+
+# ============================================================================
+# Configuration Fixtures
+# ============================================================================
 
 @pytest.fixture
 def temp_chroma_db():
@@ -34,6 +49,25 @@ def config_test(temp_chroma_db):
     config.CHROMA_PATH = temp_chroma_db
     return config
 
+
+@pytest.fixture
+def mock_config():
+    """Provides a mock configuration object for tests."""
+    config = Mock()
+    config.ANTHROPIC_API_KEY = "test-api-key-12345"
+    config.ANTHROPIC_MODEL = "claude-sonnet-4-20250514"
+    config.EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+    config.CHUNK_SIZE = 800
+    config.CHUNK_OVERLAP = 100
+    config.MAX_RESULTS = 5
+    config.MAX_HISTORY = 2
+    config.CHROMA_PATH = "./test_chroma_db"
+    return config
+
+
+# ============================================================================
+# Test Data Fixtures
+# ============================================================================
 
 @pytest.fixture
 def sample_course():
@@ -94,6 +128,41 @@ def sample_course_chunks(sample_course):
 
 
 @pytest.fixture
+def sample_query_response():
+    """Provides a sample query response for testing."""
+    return {
+        "answer": "MCP (Model Context Protocol) is a protocol for rich context sharing between AI applications.",
+        "sources": ["Test Course: Introduction to MCP - Lesson 0"],
+        "session_id": "test-session-123"
+    }
+
+
+@pytest.fixture
+def sample_document_content():
+    """Provides sample document content for testing document processing."""
+    return """Course Title: Test Course: Introduction to MCP
+Course Link: https://example.com/test-course
+Course Instructor: Test Instructor
+
+Lesson 0: Introduction to Model Context Protocol
+Lesson Link: https://example.com/test-course/lesson-0
+This lesson introduces the Model Context Protocol (MCP) and its core concepts.
+MCP enables rich context sharing between AI applications and external data sources.
+
+Lesson 1: Getting Started with MCP
+Lesson Link: https://example.com/test-course/lesson-1
+To get started with MCP, you need to install the necessary dependencies and configure your environment.
+
+Lesson 2: Advanced MCP Concepts
+Advanced concepts include custom servers, tool integration, and performance optimization.
+"""
+
+
+# ============================================================================
+# VectorStore Fixtures
+# ============================================================================
+
+@pytest.fixture
 def vector_store_with_data(config_test, sample_course, sample_course_chunks):
     """Create a VectorStore populated with test data"""
     store = VectorStore(
@@ -130,6 +199,44 @@ def mock_vector_store():
 
     return mock_store
 
+
+@pytest.fixture
+def sample_search_results():
+    """Create sample search results for testing"""
+    return SearchResults(
+        documents=[
+            "Course Test Course Lesson 0 content: This is test content.",
+            "Course Test Course Lesson 1 content: More test content."
+        ],
+        metadata=[
+            {"course_title": "Test Course: Introduction to MCP", "lesson_number": 0, "chunk_index": 0},
+            {"course_title": "Test Course: Introduction to MCP", "lesson_number": 1, "chunk_index": 2}
+        ],
+        distances=[0.3, 0.5],
+        error=None
+    )
+
+
+@pytest.fixture
+def empty_search_results():
+    """Create empty search results for testing"""
+    return SearchResults(
+        documents=[],
+        metadata=[],
+        distances=[],
+        error=None
+    )
+
+
+@pytest.fixture
+def error_search_results():
+    """Create error search results for testing"""
+    return SearchResults.empty("Search error: ChromaDB connection failed")
+
+
+# ============================================================================
+# Anthropic Client Fixtures
+# ============================================================================
 
 @pytest.fixture
 def mock_anthropic_client():
@@ -184,58 +291,6 @@ def mock_anthropic_client_with_tool_use():
     mock_client.messages.create.side_effect = [first_response, second_response]
 
     return mock_client
-
-
-@pytest.fixture
-def sample_search_results():
-    """Create sample search results for testing"""
-    return SearchResults(
-        documents=[
-            "Course Test Course Lesson 0 content: This is test content.",
-            "Course Test Course Lesson 1 content: More test content."
-        ],
-        metadata=[
-            {"course_title": "Test Course: Introduction to MCP", "lesson_number": 0, "chunk_index": 0},
-            {"course_title": "Test Course: Introduction to MCP", "lesson_number": 1, "chunk_index": 2}
-        ],
-        distances=[0.3, 0.5],
-        error=None
-    )
-
-
-@pytest.fixture
-def empty_search_results():
-    """Create empty search results for testing"""
-    return SearchResults(
-        documents=[],
-        metadata=[],
-        distances=[],
-        error=None
-    )
-
-
-@pytest.fixture
-def error_search_results():
-    """Create error search results for testing"""
-    return SearchResults.empty("Search error: ChromaDB connection failed")
-
-
-# ===== AI Generator Test Fixtures =====
-
-@pytest.fixture
-def mock_tool_manager():
-    """Create a mocked ToolManager for testing"""
-    mock_manager = MagicMock()
-    mock_manager.execute_tool.return_value = "Tool execution result: Sample content about MCP"
-    return mock_manager
-
-
-@pytest.fixture
-def mock_tool_manager_with_error():
-    """Create a mocked ToolManager that raises errors"""
-    mock_manager = MagicMock()
-    mock_manager.execute_tool.side_effect = Exception("Tool error: Database connection failed")
-    return mock_manager
 
 
 @pytest.fixture
@@ -372,3 +427,188 @@ def mock_anthropic_client_max_tokens():
     mock_client.messages.create.return_value = response
 
     return mock_client
+
+
+# ============================================================================
+# AI Generator and Tool Manager Fixtures
+# ============================================================================
+
+@pytest.fixture
+def mock_tool_manager():
+    """Create a mocked ToolManager for testing"""
+    mock_manager = MagicMock()
+    mock_manager.execute_tool.return_value = "Tool execution result: Sample content about MCP"
+    return mock_manager
+
+
+@pytest.fixture
+def mock_tool_manager_with_error():
+    """Create a mocked ToolManager that raises errors"""
+    mock_manager = MagicMock()
+    mock_manager.execute_tool.side_effect = Exception("Tool error: Database connection failed")
+    return mock_manager
+
+
+@pytest.fixture
+def mock_ai_generator():
+    """Provides a mock AI generator for testing."""
+    ai_generator = Mock()
+    ai_generator.generate_response.return_value = (
+        "MCP (Model Context Protocol) is a protocol for context sharing."
+    )
+    return ai_generator
+
+
+# ============================================================================
+# Session Manager Fixtures
+# ============================================================================
+
+@pytest.fixture
+def mock_session_manager():
+    """Provides a mock session manager for testing."""
+    session_manager = Mock()
+    session_manager.create_session.return_value = "test-session-123"
+    session_manager.get_conversation_history.return_value = (
+        "User: What is MCP?\n"
+        "Assistant: MCP is the Model Context Protocol."
+    )
+    return session_manager
+
+
+# ============================================================================
+# RAG System Fixtures
+# ============================================================================
+
+@pytest.fixture
+def mock_rag_system(sample_query_response):
+    """Provides a mock RAG system for testing."""
+    rag_system = Mock()
+
+    # Mock session manager
+    rag_system.session_manager = Mock()
+    rag_system.session_manager.create_session.return_value = "test-session-123"
+
+    # Mock query method
+    rag_system.query.return_value = (
+        sample_query_response["answer"],
+        sample_query_response["sources"]
+    )
+
+    # Mock course analytics
+    rag_system.get_course_analytics.return_value = {
+        "total_courses": 4,
+        "course_titles": [
+            "Test Course: Introduction to MCP",
+            "Advanced MCP Techniques",
+            "Building MCP Servers",
+            "MCP Best Practices"
+        ]
+    }
+
+    # Mock add_course_folder method
+    rag_system.add_course_folder.return_value = (4, 150)
+
+    return rag_system
+
+
+# ============================================================================
+# FastAPI Test App and Client
+# ============================================================================
+
+@pytest.fixture
+def test_app(mock_rag_system):
+    """
+    Creates a test FastAPI app without static file mounting.
+
+    This avoids import issues from the main app.py which tries to mount
+    the ../frontend directory that doesn't exist in the test environment.
+    """
+    from pydantic import BaseModel
+    from typing import List, Optional
+    from fastapi import FastAPI, HTTPException
+    from fastapi.middleware.cors import CORSMiddleware
+
+    # Define request/response models inline
+    class QueryRequest(BaseModel):
+        query: str
+        session_id: Optional[str] = None
+
+    class QueryResponse(BaseModel):
+        answer: str
+        sources: List[str]
+        session_id: str
+
+    class CourseStats(BaseModel):
+        total_courses: int
+        course_titles: List[str]
+
+    # Create test app
+    app = FastAPI(title="Course Materials RAG System - Test")
+
+    # Add CORS middleware
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    # Define API endpoints inline (same logic as app.py but without static files)
+    @app.post("/api/query", response_model=QueryResponse)
+    async def query_documents(request: QueryRequest):
+        try:
+            session_id = request.session_id
+            if not session_id:
+                session_id = mock_rag_system.session_manager.create_session()
+
+            answer, sources = mock_rag_system.query(request.query, session_id)
+
+            return QueryResponse(
+                answer=answer,
+                sources=sources,
+                session_id=session_id
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/api/courses", response_model=CourseStats)
+    async def get_course_stats():
+        try:
+            analytics = mock_rag_system.get_course_analytics()
+            return CourseStats(
+                total_courses=analytics["total_courses"],
+                course_titles=analytics["course_titles"]
+            )
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.get("/")
+    async def root():
+        return {"message": "RAG System API - Test Mode"}
+
+    return app
+
+
+@pytest.fixture
+def test_client(test_app):
+    """Provides a test client for the FastAPI app."""
+    return TestClient(test_app)
+
+
+# ============================================================================
+# Utility Fixtures
+# ============================================================================
+
+@pytest.fixture
+def temp_test_dir(tmp_path):
+    """Provides a temporary directory for test files."""
+    return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def reset_mocks():
+    """Automatically reset all mocks between tests."""
+    yield
+    # Cleanup happens here after each test
+    patch.stopall()
