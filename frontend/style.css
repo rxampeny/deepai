@@ -73,9 +73,13 @@ body {
     position: relative;
 }
 
-/* Header - Hidden */
+/* Header */
 header {
-    display: none;
+    display: block;
+    padding: 1.5rem 2rem;
+    background: var(--surface);
+    border-bottom: 2px solid var(--border-color);
+    text-align: center;
 }
 
 header h1 {
