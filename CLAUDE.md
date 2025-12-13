@@ -41,6 +41,70 @@ curl -X POST http://localhost:8000/api/query \
   -d '{"query": "What is MCP?", "session_id": null}'
 ```
 
+### Code Quality Tools
+
+The project includes comprehensive code quality tools to maintain consistent formatting and catch potential issues.
+
+**Installation**
+```bash
+# Install dev dependencies (includes black, isort, flake8, mypy)
+uv sync --extra dev
+```
+
+**Available Scripts**
+
+1. **Format Code** - Automatically format all Python files
+```bash
+./scripts/format.sh
+```
+This runs:
+- `isort` - Sorts and organizes imports
+- `black` - Formats code to consistent style
+
+2. **Lint Code** - Check code quality without modifying files
+```bash
+./scripts/lint.sh
+```
+This checks:
+- Import order (isort --check-only)
+- Code formatting (black --check)
+- Code style and potential issues (flake8)
+
+3. **Full Quality Check** - Run all checks including type checking
+```bash
+./scripts/check.sh
+```
+This runs all linting checks plus:
+- Static type checking with mypy
+
+**Manual Commands**
+```bash
+# Format imports only
+uv run isort backend/ main.py
+
+# Format code only
+uv run black backend/ main.py
+
+# Check code style
+uv run flake8 backend/ main.py
+
+# Run type checker
+uv run mypy backend/ main.py
+```
+
+**Configuration Files**
+- `pyproject.toml` - Configuration for black, isort, and mypy
+- `.flake8` - Configuration for flake8 linter
+
+**Code Quality Standards**
+- Line length: 88 characters (black default)
+- Import order: Standard library → Third party → Local imports
+- Type hints: Encouraged but not strictly enforced
+- Complexity limit: Max complexity 10 (flake8)
+
+**Note on Type Checking**
+The mypy type checker is configured with lenient settings (`disallow_untyped_defs=false`) to allow gradual adoption of type hints. Some type warnings may appear - these can be addressed incrementally as the codebase evolves. The critical tools (black, isort, flake8) ensure code consistency and catch common issues.
+
 ## Architecture Overview
 
 ### System Flow: Query Processing
